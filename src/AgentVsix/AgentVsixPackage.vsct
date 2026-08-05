@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CommandTable xmlns="http://schemas.microsoft.com/VisualStudio/2005-10-18/CommandTable" xmlns:xs="http://www.w3.org/2001/XMLSchema">
+
+  <Extern href="stdidcmd.h"/>
+  <Extern href="vsshlids.h"/>
+
+  <Commands package="guidAgentVsixPackage">
+    <Menus>
+      <Menu guid="guidAgentVsixPackageCmdSet" id="ToolbarId" priority="0x0000" type="Toolbar">
+        <Parent guid="guidAgentVsixPackageCmdSet" id="0"/>
+        <Strings>
+          <ButtonText>花都吴彦祖</ButtonText>
+        </Strings>
+      </Menu>
+    </Menus>
+
+    <Groups>
+      <Group guid="guidAgentVsixPackageCmdSet" id="MyMenuGroup" priority="0x0600">
+        <Parent guid="guidSHLMainMenu" id="IDM_VS_MENU_VIEW"/>
+      </Group>
+    </Groups>
+
+    <Buttons>
+      <Button guid="guidAgentVsixPackageCmdSet" id="ShowAgentWindowCommandId" priority="0x0100" type="Button">
+        <Parent guid="guidAgentVsixPackageCmdSet" id="MyMenuGroup" />
+        <Icon guid="guidImages" id="bmpPic1" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <Strings>
+          <ButtonText>花都·吴彦祖 AI</ButtonText>
+        </Strings>
+      </Button>
+    </Buttons>
+
+    <Bitmaps>
+      <Bitmap guid="guidImages" href="Resources\Command.png" usedList="bmpPic1"/>
+    </Bitmaps>
+  </Commands>
+
+  <Symbols>
+    <GuidSymbol name="guidAgentVsixPackage" value="{b3b7e8b0-6b1a-4e0a-9f2a-6c1a2f6b0a11}" />
+
+    <GuidSymbol name="guidAgentVsixPackageCmdSet" value="{c1a2b3c4-1234-4a5b-9c8d-abcdef012345}">
+      <IDSymbol name="MyMenuGroup" value="0x1020" />
+      <IDSymbol name="ToolbarId" value="0x1030" />
+      <IDSymbol name="ShowAgentWindowCommandId" value="0x0100" />
+    </GuidSymbol>
+
+    <GuidSymbol name="guidImages" value="{d2e3f4a5-2345-4b6c-8d9e-bcdef0123456}">
+      <IDSymbol name="bmpPic1" value="1" />
+    </GuidSymbol>
+  </Symbols>
+</CommandTable>
