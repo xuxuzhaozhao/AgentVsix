@@ -5,6 +5,7 @@ using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 
@@ -15,11 +16,13 @@ namespace AgentVsix.Agent
     /// 只依赖 POST {BaseUrl}/chat/completions，字段与官方 OpenAI API 保持一致，
     /// 因此对接 DeepSeek / Kimi / 智谱 / 自建服务等都应该是开箱可用的。
     /// </summary>
-    internal class OpenAiClient : IDisposable
+    internal class OpenAiClient : IChatClient
     {
         private readonly HttpClient _http;
         private readonly string _baseUrl;
         private readonly string _model;
+
+        public bool SupportsTools => true;
 
         public OpenAiClient(string baseUrl, string apiKey, string model)
         {
@@ -94,7 +97,8 @@ namespace AgentVsix.Agent
         /// 如果目标服务其实不支持真正的流式（比如整段一次性返回、Content-Type 不是 event-stream），
         /// 会自动退化为按普通 JSON 解析一次性结果。
         /// </summary>
-        public async Task<JObject> ChatCompletionStreamAsync(JArray messages, JArray tools, Action<string> onTextDelta)
+        public async Task<JObject> ChatCompletionStreamAsync(JArray messages, JArray tools, Action<string> onTextDelta,
+            CancellationToken cancellationToken = default)
         {
             var body = new JObject
             {
@@ -116,11 +120,11 @@ namespace AgentVsix.Agent
                 request.Content = new StringContent(body.ToString(), Encoding.UTF8, "application/json");
                 request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
 
-                using (var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead))
+                using (var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false))
                 {
                     if (!response.IsSuccessStatusCode)
                     {
-                        string errText = await response.Content.ReadAsStringAsync();
+                        string errText = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
                         throw new InvalidOperationException($"API 请求失败 ({(int)response.StatusCode} {response.ReasonPhrase}): {errText}");
                     }
 
@@ -128,60 +132,71 @@ namespace AgentVsix.Agent
                     var rawAll = new StringBuilder();
                     var toolCallBuilders = new Dictionary<int, ToolCallBuilder>();
 
-                    using (var stream = await response.Content.ReadAsStreamAsync())
+                    using (var stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
                     using (var reader = new StreamReader(stream))
+                    // .NET Framework 的 StreamReader.ReadLineAsync() 不接受 CancellationToken，
+                    // 取消时靠这里主动把流关掉，让阻塞中的读取尽快抛异常返回。
+                    using (cancellationToken.Register(() => { try { stream.Dispose(); } catch { /* 忽略，正在取消 */ } }))
                     {
-                        string line;
-                        while ((line = await reader.ReadLineAsync()) != null)
+                        try
                         {
-                            rawAll.AppendLine(line);
-                            if (string.IsNullOrWhiteSpace(line) || !line.StartsWith("data:"))
+                            string line;
+                            while ((line = await reader.ReadLineAsync().ConfigureAwait(false)) != null)
                             {
-                                continue;
-                            }
-
-                            string data = line.Substring(5).Trim();
-                            if (data == "[DONE]")
-                            {
-                                break;
-                            }
-
-                            JObject chunk;
-                            try { chunk = JObject.Parse(data); }
-                            catch { continue; }
-
-                            var delta = chunk["choices"]?[0]?["delta"] as JObject;
-                            if (delta == null) continue;
-
-                            string deltaContent = delta["content"]?.ToString();
-                            if (!string.IsNullOrEmpty(deltaContent))
-                            {
-                                contentBuilder.Append(deltaContent);
-                                onTextDelta?.Invoke(deltaContent);
-                            }
-
-                            var deltaToolCalls = delta["tool_calls"] as JArray;
-                            if (deltaToolCalls != null)
-                            {
-                                foreach (var tcToken in deltaToolCalls)
+                                cancellationToken.ThrowIfCancellationRequested();
+                                rawAll.AppendLine(line);
+                                if (string.IsNullOrWhiteSpace(line) || !line.StartsWith("data:"))
                                 {
-                                    var tc = (JObject)tcToken;
-                                    int index = tc["index"]?.Value<int>() ?? 0;
-                                    if (!toolCallBuilders.TryGetValue(index, out var builder))
-                                    {
-                                        builder = new ToolCallBuilder();
-                                        toolCallBuilders[index] = builder;
-                                    }
+                                    continue;
+                                }
 
-                                    if (tc["id"] != null) builder.Id = (string)tc["id"];
-                                    var func = tc["function"] as JObject;
-                                    if (func != null)
+                                string data = line.Substring(5).Trim();
+                                if (data == "[DONE]")
+                                {
+                                    break;
+                                }
+
+                                JObject chunk;
+                                try { chunk = JObject.Parse(data); }
+                                catch { continue; }
+
+                                var delta = chunk["choices"]?[0]?["delta"] as JObject;
+                                if (delta == null) continue;
+
+                                string deltaContent = delta["content"]?.ToString();
+                                if (!string.IsNullOrEmpty(deltaContent))
+                                {
+                                    contentBuilder.Append(deltaContent);
+                                    onTextDelta?.Invoke(deltaContent);
+                                }
+
+                                var deltaToolCalls = delta["tool_calls"] as JArray;
+                                if (deltaToolCalls != null)
+                                {
+                                    foreach (var tcToken in deltaToolCalls)
                                     {
-                                        if (func["name"] != null) builder.Name += (string)func["name"];
-                                        if (func["arguments"] != null) builder.Arguments.Append((string)func["arguments"]);
+                                        var tc = (JObject)tcToken;
+                                        int index = tc["index"]?.Value<int>() ?? 0;
+                                        if (!toolCallBuilders.TryGetValue(index, out var builder))
+                                        {
+                                            builder = new ToolCallBuilder();
+                                            toolCallBuilders[index] = builder;
+                                        }
+
+                                        if (tc["id"] != null) builder.Id = (string)tc["id"];
+                                        var func = tc["function"] as JObject;
+                                        if (func != null)
+                                        {
+                                            if (func["name"] != null) builder.Name += (string)func["name"];
+                                            if (func["arguments"] != null) builder.Arguments.Append((string)func["arguments"]);
+                                        }
                                     }
                                 }
                             }
+                        }
+                        catch (Exception) when (cancellationToken.IsCancellationRequested)
+                        {
+                            throw new OperationCanceledException(cancellationToken);
                         }
                     }
 

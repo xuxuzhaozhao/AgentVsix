@@ -1,13 +1,10 @@
 <Window x:Class="AgentVsix.Dialogs.ProviderEditWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="模型提供商" Height="400" Width="420"
+        Title="模型提供商" Height="520" Width="440"
         WindowStartupLocation="CenterScreen" Background="#FAF9F5">
     <Grid Margin="16">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -20,16 +17,45 @@
         <TextBlock Grid.Row="0" Text="名称（自己起个方便识别的名字，例如 DeepSeek / 公司内网模型）" TextWrapping="Wrap" Margin="0,0,0,4"/>
         <TextBox x:Name="NameBox" Grid.Row="1" Margin="0,0,0,12" Padding="6,5"/>
 
-        <TextBlock Grid.Row="2" Text="Base URL" Margin="0,0,0,4"/>
-        <TextBox x:Name="BaseUrlBox" Grid.Row="3" Margin="0,0,0,12" Padding="6,5"/>
+        <TextBlock Grid.Row="2" Text="接入方式" Margin="0,0,0,4"/>
+        <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,0,0,12">
+            <RadioButton x:Name="ApiKeyModeRadio" Content="API Key（OpenAI 兼容接口）" GroupName="AuthMode"
+                         Margin="0,0,20,0" Checked="OnAuthModeChanged" IsChecked="True"/>
+            <RadioButton x:Name="LoginModeRadio" Content="账号密码登录（内网 chatflow 等自定义接口）" GroupName="AuthMode"
+                         Checked="OnAuthModeChanged"/>
+        </StackPanel>
 
-        <TextBlock Grid.Row="4" Text="API Key" Margin="0,0,0,4"/>
-        <PasswordBox x:Name="ApiKeyBox" Grid.Row="5" Margin="0,0,0,12" Padding="6,5"/>
+        <!-- ApiKey 模式字段 -->
+        <StackPanel x:Name="ApiKeyPanel" Grid.Row="4">
+            <TextBlock Text="Base URL" Margin="0,0,0,4"/>
+            <TextBox x:Name="BaseUrlBox" Margin="0,0,0,12" Padding="6,5"/>
 
-        <TextBlock Grid.Row="6" Text="Model" Margin="0,0,0,4"/>
-        <TextBox x:Name="ModelBox" Grid.Row="7" Margin="0,0,0,12" Padding="6,5"/>
+            <TextBlock Text="API Key" Margin="0,0,0,4"/>
+            <PasswordBox x:Name="ApiKeyBox" Margin="0,0,0,12" Padding="6,5"/>
 
-        <Grid Grid.Row="9" Margin="0,8,0,0">
+            <TextBlock Text="Model" Margin="0,0,0,4"/>
+            <TextBox x:Name="ModelBox" Margin="0,0,0,12" Padding="6,5"/>
+        </StackPanel>
+
+        <!-- LoginToken 模式字段 -->
+        <StackPanel x:Name="LoginPanel" Grid.Row="4" Visibility="Collapsed">
+            <TextBlock Text="登录接口地址（POST，账号密码换 token）" Margin="0,0,0,4"/>
+            <TextBox x:Name="LoginUrlBox" Margin="0,0,0,12" Padding="6,5"/>
+
+            <TextBlock Text="聊天接口地址（POST，带 Bearer token，SSE 流式返回）" Margin="0,0,0,4"/>
+            <TextBox x:Name="ChatUrlBox" Margin="0,0,0,12" Padding="6,5"/>
+
+            <TextBlock Text="账号" Margin="0,0,0,4"/>
+            <TextBox x:Name="UsernameBox" Margin="0,0,0,12" Padding="6,5"/>
+
+            <TextBlock Text="密码" Margin="0,0,0,4"/>
+            <PasswordBox x:Name="LoginPasswordBox" Margin="0,0,0,12" Padding="6,5"/>
+
+            <TextBlock Text="这种模式不支持工具调用（读写文件/编译等），适合纯问答场景。" TextWrapping="Wrap"
+                       Foreground="#8A8778" FontSize="11"/>
+        </StackPanel>
+
+        <Grid Grid.Row="6" Margin="0,8,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>

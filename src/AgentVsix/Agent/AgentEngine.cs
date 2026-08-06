@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using AgentVsix.Agent.Tools;
 using Newtonsoft.Json.Linq;
@@ -80,17 +81,27 @@ namespace AgentVsix.Agent
         /// 运行一整轮 Agent 任务。history 会被就地追加新的消息（assistant/tool），
         /// 调用方负责保存好这个列表以维持多轮对话上下文。
         /// </summary>
-        public async Task<string> RunAsync(OpenAiClient client, JArray history)
+        public async Task<string> RunAsync(IChatClient client, JArray history, CancellationToken cancellationToken = default)
         {
-            var toolDefs = BuildToolDefinitions();
+            // chatflow 这类登录模式的客户端不支持 function calling，下发工具定义它也用不了，
+            // 干脆不发；这样它就是纯聊天，不会把工具调用格式当成普通文本回复出来。
+            var toolDefs = client.SupportsTools ? BuildToolDefinitions() : new JArray();
 
             for (int iteration = 0; iteration < _maxIterations; iteration++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
+
                 JObject assistantMessage;
                 try
                 {
                     assistantMessage = await client.ChatCompletionStreamAsync(history, toolDefs,
-                        delta => Step?.Invoke(this, new AgentStepEventArgs { Kind = "assistant_delta", Text = delta }));
+                        delta => Step?.Invoke(this, new AgentStepEventArgs { Kind = "assistant_delta", Text = delta }),
+                        cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    // 用户主动点了"停止"：不当成错误提示，直接交给调用方（UI）处理。
+                    throw;
                 }
                 catch (Exception ex)
                 {
@@ -109,6 +120,7 @@ namespace AgentVsix.Agent
 
                 foreach (var toolCallToken in toolCalls)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     var toolCall = (JObject)toolCallToken;
                     string toolCallId = (string)toolCall["id"];
                     string funcName = (string)toolCall["function"]["name"];

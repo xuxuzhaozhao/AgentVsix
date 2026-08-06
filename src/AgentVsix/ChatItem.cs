@@ -17,6 +17,19 @@ namespace AgentVsix
             set { _text = value; OnPropertyChanged(); }
         }
 
+        /// <summary>回复来自哪个模型提供商（仅 assistant 角色使用），比如 "DeepSeek (deepseek-chat)"。</summary>
+        private string _sourceLabel;
+        public string SourceLabel
+        {
+            get => _sourceLabel;
+            set
+            {
+                _sourceLabel = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(RoleLabel));
+            }
+        }
+
         /// <summary>给 UI 显示的中文角色标签，根据 Role 派生。</summary>
         public string RoleLabel
         {
@@ -25,7 +38,7 @@ namespace AgentVsix
                 switch (Role)
                 {
                     case "user": return "你";
-                    case "assistant": return "Agent";
+                    case "assistant": return string.IsNullOrEmpty(SourceLabel) ? "Agent" : $"Agent · {SourceLabel}";
                     case "tool_call": return "🔧 调用工具";
                     case "tool_result": return "📄 工具结果";
                     case "error": return "⚠ 出错了";

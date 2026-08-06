@@ -1,12 +1,14 @@
 using System;
 using System.Collections.ObjectModel;
+using System.Threading;
 using Newtonsoft.Json.Linq;
 
 namespace AgentVsix
 {
     /// <summary>
     /// 一个独立的对话会话。每个会话有自己的对话历史（喂给模型用）和显示条目（喂给 UI 用），
-    /// 互不干扰，可以同时保留多个任务的上下文，随时切换。
+    /// 互不干扰，可以同时保留多个任务的上下文，随时切换；也可以在一个会话生成回复的同时，
+    /// 切到另一个会话继续操作（发消息 / 新建 / 切换提供商），互不阻塞。
     /// </summary>
     internal class ChatSession
     {
@@ -30,6 +32,14 @@ namespace AgentVsix
         public bool AutoApproveChanges { get; set; }
 
         public bool HasUserMessage { get; set; }
+
+        /// <summary>这个会话当前是否正在等待/接收模型回复；非 null 表示正在运行，可用于取消。</summary>
+        internal CancellationTokenSource RunningCts { get; set; }
+
+        internal bool IsRunning => RunningCts != null;
+
+        /// <summary>流式输出时，当前正在被追加文本的那一条 assistant 气泡（每个会话各自独立）。</summary>
+        internal ChatItem ActiveAssistantItem { get; set; }
 
         public ChatSession()
         {
